@@ -33,6 +33,18 @@ parser.add_argument("--save_prefix",
                     help="Prefix before model files and loss CSV", 
                     default="Paper", type=str)
 
+parser.add_argument("--work_dir",
+                    help="Directory where fastai writes models/, CSVs/, and exported learners. Default: current directory",
+                    default=".", type=str)
+
+parser.add_argument("--export",
+                    help="Export a portable fastai learner .pkl after training for use with infer.py",
+                    action="store_true")
+
+parser.add_argument("--export_name",
+                    help="Optional filename for --export. Default: <training-run-name>.pkl",
+                    default=None, type=str)
+
 args = parser.parse_args()
 
 
@@ -117,9 +129,11 @@ name  = (args.save_prefix + '-' +
 print(f"Training run name : {name}")
 
 wd = 1e-3
-csv_name = "CSVs/" + name
+path = Path(args.work_dir)
+(path/"CSVs").mkdir(parents=True, exist_ok=True)
+(path/"models").mkdir(parents=True, exist_ok=True)
+csv_name = str(Path("CSVs")/name)
 
-path = "/home/ubuntu/competitions/hsi_reconstruction/Paper"
 learn = unet_learner(data, model_func, pretrained=pretrained, wd=wd, loss_func=loss_func, 
                      self_attention=sa_blur, blur=True, norm_type=NormType.Weight,
                      callback_fns = [partial(SaveModelCallback, every='improvement', 
@@ -127,7 +141,10 @@ learn = unet_learner(data, model_func, pretrained=pretrained, wd=wd, loss_func=l
                                      partial(CSVLogger, 
                                              filename=csv_name, append=True),],
                      metrics=MRAE,
-                     path=path).to_fp16()
+                     path=path)
+
+if torch.cuda.is_available():
+    learn = learn.to_fp16()
 
 if not pretrained: learn.unfreeze()
 gc.collect(); # Clear any extra unused memory from CPU and GPu
@@ -143,5 +160,10 @@ def do_fit(save_name, lrs=slice(lr), pct_start=0.3, epochs=None):
     learn.save(save_name)
     
 do_fit(name, lrs=slice(lr), epochs=epochs)
+
+if args.export:
+    export_name = args.export_name or f"{name}.pkl"
+    learn.export(file=export_name)
+    print(f"Exported learner to: {path/export_name}")
 
 gc.collect()

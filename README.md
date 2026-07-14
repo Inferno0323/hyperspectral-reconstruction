@@ -25,27 +25,104 @@ The dataset was provided in the *New Trends in Image Restoration and Enhancement
 ![Visualization-zoom](images/zoom-visualize.png)
 
 
+# How image input works
+
+Images are passed to this project as files on disk, not by copying and pasting
+pixels into the code. A command-line argument points the program at an image
+file, for example `--input /path/to/photo.png`.
+
+At inference time the program:
+
+1. Opens the RGB image file with an image library.
+2. Converts the pixels into numbers in the range `0.0` to `1.0`.
+3. Rearranges the array from image layout `height x width x 3` to model layout
+   `batch x 3 x height x width`.
+4. Normalizes the 3 RGB channels with the same statistics used during training.
+5. Runs the tensor through the model.
+6. Saves the predicted hyperspectral cube as `height x width x 31`.
+
 # Instructions to run
-First, setup the required conda environment with:<br>
+
+First, set up the required conda environment:
+
 ```bash
 conda env create -f environment.yml
+conda activate infra-monitor
 ```
-<br>
 
-Then, make sure you download the dataset from Codalab and put it in the `../Data` folder relative to the repository. The folders should be named:
-1. Train_Clean
-2. Validation_Clean
-3. Train_RealWorld
-4. Validation_RealWorld
+This repository was originally built around Python 3.7, fastai 1.0.60, and
+PyTorch 1.3.1. Newer Python/fastai/PyTorch environments may require additional
+porting.
 
-Each folder should contain the data as is apparent from the folder name. All the images in the dataest are provided in `.mat` format. You should convert them to `.tiff` files using the `tifffile` python module. We will provide the data pre-processing scripts in a few weeks' time.
+## Training
 
-You can then run: <br>
+Download the NTIRE/Codalab dataset and put it in the `../Data` folder relative
+to the repository. The folders should be named:
+
+1. `Train_Clean`
+2. `Validation_Clean`
+3. `Train_RealWorld`
+4. `Validation_RealWorld`
+
+Each folder should contain the data indicated by its name. The original dataset
+is provided in `.mat` format; this project expects the RGB inputs as `.png` or
+`.jpg` files and the 31-channel spectral targets as `.tif` tensors.
+
+Run one training job:
+
 ```bash
-bash experiments.sh
-``` 
-<br>
-This will start running the experiments. 
+python3 train.py --arch mxresnet34 --loss feature_loss --sa_blur --epochs 200 --dataset clean --export
+```
+
+Or run the experiment batch:
+
+```bash
+bash experiments.sh clean 200
+```
+
+Training now writes artifacts under the current directory by default:
+
+- `models/*.pth` for fastai weight files
+- `CSVs/*` for training logs
+- `*.pkl` exported learners when `--export` is passed
+
+Use `--work_dir /some/output/folder` if you want those artifacts elsewhere.
+
+## Single-image inference
+
+The easiest inference path is to use an exported learner produced by training
+with `--export`:
+
+```bash
+python3 infer.py \
+  --input /path/to/rgb_image.png \
+  --export /path/to/exported_learner.pkl \
+  --output /path/to/output_hyperspectral.tif \
+  --preview /path/to/preview.png
+```
+
+The output `.tif` contains a floating-point hyperspectral cube with shape
+`height x width x 31`. The optional preview is only a quick-look PNG made from
+the first three predicted bands; it is not the full hyperspectral result.
+
+If you only have a raw fastai `.pth` weight file from `learn.save(...)`, rebuild
+the matching architecture at inference time:
+
+```bash
+python3 infer.py \
+  --input /path/to/rgb_image.png \
+  --weights models/best-model-name.pth \
+  --arch mxresnet34 \
+  --dataset clean \
+  --sa_blur \
+  --output /path/to/output_hyperspectral.tif
+```
+
+Supported output formats are:
+
+- `.tif` / `.tiff`: multi-band image cube
+- `.npy`: NumPy array with shape `height x width x 31`
+- `.mat`: MATLAB file containing the variable `cube`
 
 
 # References
