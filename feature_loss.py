@@ -1,6 +1,7 @@
 import torch.nn.functional as F
 from torchvision.models import vgg16_bn
 import torch.nn as nn
+import torch
 from fastai.torch_core import requires_grad, children
 from fastai.callbacks.hooks import hook_outputs
 from utils import *
@@ -28,7 +29,8 @@ weight_new[:, 30] = weight_old.data[:, 0].clone()
 conv_new.weight = nn.Parameter(weight_new)
 setattr(vgg_m, '0', conv_new)
 
-vgg_m = vgg_m.cuda().eval()
+device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+vgg_m = vgg_m.to(device).eval()
 requires_grad(vgg_m, False)
 
 blocks = [i-1 for i,o in enumerate(children(vgg_m)) if isinstance(o,nn.MaxPool2d)]
